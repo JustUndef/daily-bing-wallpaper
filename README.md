@@ -8,6 +8,8 @@ A lightweight **open-source alternative to the Microsoft Bing Wallpaper app** fo
 
 **[📥 Download Latest Release](https://github.com/JustUndef/daily-bing-wallpaper/releases/latest)**
 
+![System tray menu of Bing Wallpaper Downloader](docs/tray_menu.png)
+
 ## Features
 
 - Downloads high-resolution Bing wallpapers (up to 4K UHD / 3840x2160)

@@ -393,7 +393,8 @@ class WallpaperManager:
         index_display = self.current_wallpaper_index + 1
         total = len(self.wallpapers)
         
-        return f"{wallpaper.name}\n({index_display} of {total})"
+        # No "\n": Windows menu items drop line breaks ("name.jpg(1 of 3)")
+        return f"{wallpaper.name}  ({index_display} of {total})"
     
     def is_task_enabled(self) -> bool:
         """Check if scheduled task is enabled"""
