@@ -10,7 +10,7 @@ param(
 
   # Nuitka
   [switch]$Console = $false,
-  [string]$IconIco = "",
+  [string]$IconIco = "app_icon.ico",
   [switch]$UseMSVC = $true,
   [switch]$LTO = $true,
   [switch]$OneFile = $true,
@@ -72,7 +72,7 @@ try {
   # 3) Nuitka Build (richtige Argumentliste)
   $nuitkaArgs = @()
   if ($OneFile) { $nuitkaArgs += "--onefile" }
-  if ($Console) { $nuitkaArgs += "--windows-console" } else { $nuitkaArgs += "--windows-disable-console" }
+  if ($Console) { $nuitkaArgs += "--windows-console-mode=force" } else { $nuitkaArgs += "--windows-console-mode=disable" }
   if ($IconIco) { $nuitkaArgs += "--windows-icon-from-ico=$IconIco" }
   if ($UseMSVC) { $nuitkaArgs += "--msvc=latest" }
   if ($LTO) { $nuitkaArgs += "--lto=yes" }

@@ -2,7 +2,10 @@
 ; Requires Inno Setup 6.0 or later (https://jrsoftware.org/isinfo.php)
 
 #define MyAppName "Bing Wallpaper Downloader"
-#define MyAppVersion "1.0.0"
+; Version can be injected by the build: ISCC /DMyAppVersion=1.2.3 installer.iss
+#ifndef MyAppVersion
+  #define MyAppVersion "1.2.0"
+#endif
 #define MyAppPublisher "Open Source Project"
 #define MyAppURL "https://github.com/JustUndef/daily-bing-wallpaper"
 #define MyAppExeName "BingWallpaperDownloader.exe"
@@ -27,7 +30,13 @@ SetupIconFile=installer_icon.ico
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=admin
+; Let the user choose "only for me" (no admin rights, installs to
+; %LOCALAPPDATA%\Programs) or "for all users" (admin, Program Files).
+; Upgrades automatically reuse the previously chosen mode (UsePreviousPrivileges).
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+; Per-user data (config, scheduled task) is created by the app itself, see --setup-user
+UsedUserAreasWarning=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -52,11 +61,12 @@ Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\{#MyAppName} Manager"; Filename: "{app}\{#MyTrayExeName}"
-Name: "{group}\Configure {#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--help"
-Name: "{group}\Download Folder"; Filename: "{code:GetDownloadFolder}"
+Name: "{group}\Download Folder"; Filename: "{code:GetDownloadFolder}"; Check: not IsAdminInstallMode
 Name: "{group}\License and Legal Information"; Filename: "{app}\LICENSE.txt"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName} Manager"; Filename: "{app}\{#MyTrayExeName}"; Tasks: desktopicon
+; Tray app at login: per user or for all users, depending on the install mode
+Name: "{autostartup}\{#MyAppName} Manager"; Filename: "{app}\{#MyTrayExeName}"; Tasks: starttray
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Download wallpaper now"; Flags: nowait postinstall skipifsilent unchecked
@@ -64,6 +74,7 @@ Filename: "{app}\{#MyTrayExeName}"; Description: "Start system tray manager"; Fl
 Filename: "{code:GetDownloadFolder}"; Description: "Open download folder"; Flags: nowait postinstall skipifsilent shellexec unchecked
 
 [UninstallDelete]
+Type: files; Name: "{app}\default_config.json"
 ; Note: We handle wallpaper deletion in code with user prompt
 ; Type: filesandordirs; Name: "{code:GetDownloadFolder}"
 
@@ -93,8 +104,8 @@ begin
     'My Pictures', PicturesPath) then
     Result := PicturesPath
   else
-    { Fallback to Documents\Pictures if registry fails }
-    Result := ExpandConstant('{userdocs}\Pictures');
+    { Fallback to %USERPROFILE%\Pictures if registry fails }
+    Result := ExpandConstant('{%USERPROFILE}\Pictures');
 end;
 
 { Helper function to convert boolean to JSON string }
@@ -106,18 +117,57 @@ begin
     Result := 'false';
 end;
 
-{ Helper function to escape backslashes for JSON }
+{ Escape a string for JSON. Non-ASCII characters are written as \uXXXX so the
+  config file is pure ASCII: SaveStringToFile writes ANSI, which would turn a
+  path like C:\Users\Jürgen into invalid UTF-8 for the Python apps. }
 function EscapeJsonString(value: String): String;
 var
   i: Integer;
+  c: Integer;
 begin
   Result := '';
   for i := 1 to Length(value) do
   begin
+    c := Ord(value[i]);
     if value[i] = '\' then
       Result := Result + '\\'
+    else if value[i] = '"' then
+      Result := Result + '\"'
+    else if (c < 32) or (c > 126) then
+      Result := Result + '\u' + Format('%.4x', [c])
     else
       Result := Result + value[i];
+  end;
+end;
+
+{ Reverse of EscapeJsonString for the subset of JSON escapes we read back }
+function UnescapeJsonString(value: String): String;
+var
+  i: Integer;
+begin
+  Result := '';
+  i := 1;
+  while i <= Length(value) do
+  begin
+    if (value[i] = '\') and (i < Length(value)) then
+    begin
+      if (value[i + 1] = 'u') and (i + 5 <= Length(value)) then
+      begin
+        Result := Result + Chr(StrToIntDef('$' + Copy(value, i + 2, 4), 63));
+        i := i + 6;
+      end
+      else
+      begin
+        { \\, \", \/ etc.: take the escaped character literally }
+        Result := Result + value[i + 1];
+        i := i + 2;
+      end;
+    end
+    else
+    begin
+      Result := Result + value[i];
+      i := i + 1;
+    end;
   end;
 end;
 
@@ -241,11 +291,8 @@ end;
 { Store configuration when installation finishes }
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  TaskXml: String;
-  TaskName: String;
-  ExePath: String;
-  Params: String;
   ResultCode: Integer;
+  ConfigFolderVar: String;
 begin
   { Kill running processes before installation to prevent file locking issues }
   if CurStep = ssInstall then
@@ -291,105 +338,45 @@ begin
     { Store wallpaper setting preference }
     SetLatestVar := SetWallpaperCheckbox.Checked;
     
-    { Create download folder }
-    ForceDirectories(DownloadFolderVar);
-    
-    { Create config directory FIRST to ensure it exists }
-    ForceDirectories(ExpandConstant('{userappdata}\BingWallpaperDownloader'));
-    
-    { Save configuration to JSON file }
-    SaveStringToFile(ExpandConstant('{userappdata}\BingWallpaperDownloader\config.json'),
+    { In "all users" mode the suggested default folder is the Pictures folder
+      of the account running Setup. Other users must get their own folder, so
+      store an empty value: the app then uses the current user's
+      Pictures\BingWallpapers. A custom folder is kept as a shared folder. }
+    if IsAdminInstallMode and
+       (CompareText(DownloadFolderVar, GetPicturesFolder() + '\BingWallpapers') = 0) then
+      ConfigFolderVar := ''
+    else
+      ConfigFolderVar := DownloadFolderVar;
+
+    { Installer choices go to default_config.json in the app folder - never
+      directly into a user profile. Each user's config.json is created from it by the app
+      (for the user running Setup right below, for others on first start). }
+    SaveStringToFile(ExpandConstant('{app}\default_config.json'),
       '{' + #13#10 +
-      '  "download_folder": "' + EscapeJsonString(DownloadFolderVar) + '",' + #13#10 +
+      '  "download_folder": "' + EscapeJsonString(ConfigFolderVar) + '",' + #13#10 +
       '  "market": "' + MarketVar + '",' + #13#10 +
       '  "fallback_markets": "en-US",' + #13#10 +
       '  "resolution": "' + ResolutionVar + '",' + #13#10 +
       '  "image_count": ' + IntToStr(ImageCountVar) + ',' + #13#10 +
       '  "set_latest": ' + GetJsonBool(SetLatestVar) + ',' + #13#10 +
       '  "file_mode": "skip",' + #13#10 +
-      '  "name_mode": "slug"' + #13#10 +
+      '  "name_mode": "slug",' + #13#10 +
+      '  "autostart": ' + GetJsonBool(WizardIsTaskSelected('autostart')) + #13#10 +
       '}', False);
-    
-    ExePath := ExpandConstant('{app}\{#MyAppExeName}');
-    TaskName := 'BingWallpaperDownloader';
-    
-    { Create scheduled task for daily autostart if selected }
-    if WizardIsTaskSelected('autostart') then
+
+    { Remove the machine-wide task created by older versions (1.1.2 and older).
+      Scheduled tasks are now registered per user by the app itself. }
+    Exec('schtasks.exe', '/Delete /TN "BingWallpaperDownloader" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+    { Per-user setup (config.json + scheduled task) for the user who started
+      Setup - run non-elevated as that user, even in "all users" mode. }
+    if not ExecAsOriginalUser(ExpandConstant('{app}\{#MyTrayExeName}'), '--setup-user', '',
+                              SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     begin
-      { Delete existing task if it exists }
-      Exec('schtasks.exe', '/Delete /TN "' + TaskName + '" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-      
-      { Create new scheduled task (runs daily at 9 AM) }
-      TaskXml := ExpandConstant('{tmp}\task.xml');
-      SaveStringToFile(TaskXml, 
-        '<?xml version="1.0" encoding="UTF-16"?>' + #13#10 +
-        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">' + #13#10 +
-        '  <RegistrationInfo>' + #13#10 +
-        '    <Description>Downloads daily Bing wallpaper</Description>' + #13#10 +
-        '  </RegistrationInfo>' + #13#10 +
-        '  <Triggers>' + #13#10 +
-        '    <CalendarTrigger>' + #13#10 +
-        '      <StartBoundary>2025-01-01T09:00:00</StartBoundary>' + #13#10 +
-        '      <Enabled>true</Enabled>' + #13#10 +
-        '      <ScheduleByDay>' + #13#10 +
-        '        <DaysInterval>1</DaysInterval>' + #13#10 +
-        '      </ScheduleByDay>' + #13#10 +
-        '    </CalendarTrigger>' + #13#10 +
-        '    <LogonTrigger>' + #13#10 +
-        '      <Enabled>true</Enabled>' + #13#10 +
-        '      <Delay>PT1M</Delay>' + #13#10 +
-        '    </LogonTrigger>' + #13#10 +
-        '  </Triggers>' + #13#10 +
-        '  <Principals>' + #13#10 +
-        '    <Principal>' + #13#10 +
-        '      <LogonType>InteractiveToken</LogonType>' + #13#10 +
-        '      <RunLevel>HighestAvailable</RunLevel>' + #13#10 +
-        '    </Principal>' + #13#10 +
-        '  </Principals>' + #13#10 +
-        '  <Settings>' + #13#10 +
-        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>' + #13#10 +
-        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>' + #13#10 +
-        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>' + #13#10 +
-        '    <AllowHardTerminate>true</AllowHardTerminate>' + #13#10 +
-        '    <StartWhenAvailable>true</StartWhenAvailable>' + #13#10 +
-        '    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>' + #13#10 +
-        '    <IdleSettings>' + #13#10 +
-        '      <StopOnIdleEnd>false</StopOnIdleEnd>' + #13#10 +
-        '      <RestartOnIdle>false</RestartOnIdle>' + #13#10 +
-        '    </IdleSettings>' + #13#10 +
-        '    <AllowStartOnDemand>true</AllowStartOnDemand>' + #13#10 +
-        '    <Enabled>true</Enabled>' + #13#10 +
-        '    <Hidden>false</Hidden>' + #13#10 +
-        '    <RunOnlyIfIdle>false</RunOnlyIfIdle>' + #13#10 +
-        '    <WakeToRun>false</WakeToRun>' + #13#10 +
-        '    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>' + #13#10 +
-        '    <Priority>7</Priority>' + #13#10 +
-        '  </Settings>' + #13#10 +
-        '  <Actions Context="Author">' + #13#10 +
-        '    <Exec>' + #13#10 +
-        '      <Command>"' + ExePath + '"</Command>' + #13#10 +
-        '    </Exec>' + #13#10 +
-        '  </Actions>' + #13#10 +
-        '</Task>', False);
-      
-      Exec('schtasks.exe', '/Create /TN "' + TaskName + '" /XML "' + TaskXml + '" /F', 
-        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-      
-      DeleteFile(TaskXml);
-    end;
-    
-    { Create tray app startup shortcut if selected }
-    if WizardIsTaskSelected('starttray') then
-    begin
-      CreateShellLink(
-        ExpandConstant('{userstartup}\{#MyAppName} Manager.lnk'),
-        'Bing Wallpaper Manager',
-        ExpandConstant('{app}\{#MyTrayExeName}'),
-        '',
-        '',
-        ExpandConstant('{app}\{#MyTrayExeName}'),
-        0,
-        SW_SHOWNORMAL);
+      Log('Per-user setup failed, result code ' + IntToStr(ResultCode));
+      SuppressibleMsgBox('The settings could not be applied to your user account.' + #13#10 +
+        'Please start "' + '{#MyAppName} Manager' + '" once; it will finish the setup.',
+        mbError, MB_OK, IDOK);
     end;
   end;
 end;
@@ -432,11 +419,7 @@ begin
           end;
           
           if EndPos > StartPos then
-          begin
-            Result := Copy(ConfigContent, StartPos, EndPos - StartPos);
-            { Unescape backslashes }
-            StringChangeEx(Result, '\\', '\', True);
-          end;
+            Result := UnescapeJsonString(Copy(ConfigContent, StartPos, EndPos - StartPos));
         end;
       end;
     end;
@@ -451,6 +434,7 @@ var
   DeleteConfig: Boolean;
   DeleteWallpapers: Boolean;
   KeptItems: String;
+  TaskFilter: String;
 begin
   { Kill running processes BEFORE trying to delete files }
   if CurUninstallStep = usUninstall then
@@ -465,10 +449,20 @@ begin
   
   if CurUninstallStep = usPostUninstall then
   begin
-    { Remove scheduled task }
+    { Remove scheduled tasks: in "all users" mode those of every user
+      (BingWallpaperDownloader_<user>), otherwise only our own. The plain
+      name is the legacy machine-wide task of version 1.1.2 and older. }
+    if IsAdminInstallMode then
+      TaskFilter := 'BingWallpaperDownloader*'
+    else
+      TaskFilter := 'BingWallpaperDownloader_' + GetUserNameString;
+    Exec('powershell.exe', '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
+      'Get-ScheduledTask -TaskName ''' + TaskFilter + ''' -ErrorAction SilentlyContinue | ' +
+      'Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Exec('schtasks.exe', '/Delete /TN "BingWallpaperDownloader" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     
-    { Remove startup shortcuts }
+    { Remove legacy startup shortcuts of version 1.1.2 and older }
     DeleteFile(ExpandConstant('{userstartup}\{#MyAppName}.lnk'));
     DeleteFile(ExpandConstant('{userstartup}\{#MyAppName} Manager.lnk'));
     
@@ -476,15 +470,15 @@ begin
     WallpaperFolder := GetDownloadFolderFromConfig();
     
     { Ask user about deleting configuration file }
-    DeleteConfig := MsgBox('Do you want to delete your configuration file?' + #13#10 + #13#10 +
+    DeleteConfig := SuppressibleMsgBox('Do you want to delete your configuration file?' + #13#10 + #13#10 +
                            'This contains your settings (download folder, market, resolution, etc.)' + #13#10 + #13#10 +
                            'Location: ' + ExpandConstant('{userappdata}\BingWallpaperDownloader'), 
-                           mbConfirmation, MB_YESNO) = IDYES;
+                           mbConfirmation, MB_YESNO, IDNO) = IDYES;
     
     { Ask user about deleting downloaded wallpapers }
-    DeleteWallpapers := MsgBox('Do you want to delete all downloaded wallpapers?' + #13#10 + #13#10 +
+    DeleteWallpapers := SuppressibleMsgBox('Do you want to delete all downloaded wallpapers?' + #13#10 + #13#10 +
                                'Location: ' + WallpaperFolder, 
-                               mbConfirmation, MB_YESNO) = IDYES;
+                               mbConfirmation, MB_YESNO, IDNO) = IDYES;
     
     { Delete config if requested }
     if DeleteConfig then
@@ -492,12 +486,19 @@ begin
       DelTree(ExpandConstant('{userappdata}\BingWallpaperDownloader'), True, True, True);
     end;
     
-    { Delete wallpapers if requested }
+    { Delete wallpapers if requested. Only delete files the downloader creates
+      (YYYY-MM-DD_*.ext) and remove the folder only if it is empty afterwards:
+      the user may have picked an existing folder such as "Pictures" itself,
+      and DelTree on it would wipe all of their other pictures. }
     if DeleteWallpapers then
     begin
       if DirExists(WallpaperFolder) then
       begin
-        DelTree(WallpaperFolder, True, True, True);
+        DelTree(AddBackslash(WallpaperFolder) + '????-??-??_*.jpg', False, True, False);
+        DelTree(AddBackslash(WallpaperFolder) + '????-??-??_*.png', False, True, False);
+        DelTree(AddBackslash(WallpaperFolder) + '????-??-??_*.webp', False, True, False);
+        DelTree(AddBackslash(WallpaperFolder) + '????-??-??_*.bmp', False, True, False);
+        RemoveDir(WallpaperFolder);
       end;
     end;
     
@@ -512,7 +513,7 @@ begin
       if not DeleteWallpapers then
         KeptItems := KeptItems + '• Wallpapers: ' + WallpaperFolder + #13#10;
       
-      MsgBox(KeptItems, mbInformation, MB_OK);
+      SuppressibleMsgBox(KeptItems, mbInformation, MB_OK, IDOK);
     end;
   end;
 end;

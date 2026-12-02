@@ -46,6 +46,7 @@ jobs:
         windows-console-mode: disable
         msvc: latest
         lto: yes
+        windows-icon-from-ico: app_icon.ico
         output-dir: dist
         include-module: logger
         output-file: BingWallpaperDownloader.exe
@@ -60,6 +61,7 @@ jobs:
         windows-console-mode: disable
         msvc: latest
         lto: yes
+        windows-icon-from-ico: app_icon.ico
         output-dir: dist
         include-module: logger
         include-data-files: |
@@ -70,7 +72,8 @@ jobs:
     
     - name: Build installer
       run: |
-        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+        $version = "${{ github.ref_name }}".TrimStart('v')
+        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" installer.iss
       shell: powershell
     
     - name: Get version from tag

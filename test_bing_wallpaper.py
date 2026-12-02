@@ -158,7 +158,7 @@ class TestDateFromImg:
         img = {"startdate": "invalid"}
         result = date_from_img(img, fallback_idx=2)
         # Should estimate date as 2 days ago
-        expected = (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%d")
+        expected = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
         assert result == expected
     
     def test_date_from_img_missing(self):
@@ -174,7 +174,7 @@ class TestDateFromImg:
         img = {}
         result = date_from_img(img, fallback_idx=0)
         # Should estimate date as today
-        expected = datetime.utcnow().strftime("%Y-%m-%d")
+        expected = datetime.now().strftime("%Y-%m-%d")
         assert result == expected
 
 
@@ -315,6 +315,133 @@ class TestBuildCandidateUrls:
         
         assert len(urls) > 0
         assert all("bing.com" in url for url in urls)
+
+
+class TestCandidateOrder:
+    """Regression: the API 'url' (always 1920x1080) must not win over preferred resolutions"""
+
+    def test_preferred_resolution_before_default_url(self):
+        img = {
+            "url": "/th?id=OHR.Test_DE-DE123_1920x1080.jpg&rf=LaDigue_1920x1080.jpg&pid=hp",
+            "urlbase": "/th?id=OHR.Test_DE-DE123",
+        }
+        urls = build_candidate_urls(img, ["UHD", "1920x1080"])
+        assert urls[0] == "https://www.bing.com/th?id=OHR.Test_DE-DE123_UHD.jpg"
+        assert urls[-1].endswith("pid=hp")
+
+
+class TestConfigBom:
+    def test_load_config_with_utf8_bom(self, monkeypatch, tmp_path):
+        config_file = tmp_path / "config.json"
+        config_file.write_bytes(b"\xef\xbb\xbf" + json.dumps({"download_folder": "C:\\J\u00fcrgen"}).encode("utf-8"))
+        monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+        assert load_config() == {"download_folder": "C:\\J\u00fcrgen"}
+
+    def test_load_config_non_object(self, monkeypatch, tmp_path):
+        config_file = tmp_path / "config.json"
+        config_file.write_text("[1, 2]", encoding="utf-8")
+        monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+        assert load_config() == {}
+
+
+class TestMainDownloadFlow:
+    """main() with mocked network"""
+
+    IMGS = [
+        {"startdate": "20250117", "urlbase": "/th?id=OHR.Newest_DE-DE1", "url": "/a.jpg"},
+        {"startdate": "20250116", "urlbase": "/th?id=OHR.Older_DE-DE2", "url": "/b.jpg"},
+    ]
+
+    def _run(self, monkeypatch, tmp_path, argv, download=None):
+        import bing_wallpaper
+        config_file = tmp_path / "config.json"
+        config_file.write_text(json.dumps({"set_latest": False}), encoding="utf-8")
+        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", config_file)
+        monkeypatch.setattr(bing_wallpaper, "fetch_images_json", lambda mkt, idx, n: list(self.IMGS))
+        dl = mock.Mock(side_effect=download or (lambda urls: (b"x" * 20000, "image/jpeg")))
+        monkeypatch.setattr(bing_wallpaper, "download_first", dl)
+        set_wp = mock.Mock()
+        monkeypatch.setattr(bing_wallpaper, "set_wallpaper", set_wp)
+        rc = bing_wallpaper.main(["--out", str(tmp_path / "out")] + argv)
+        return rc, dl, set_wp
+
+    def test_downloads_and_names_files(self, monkeypatch, tmp_path):
+        rc, dl, _ = self._run(monkeypatch, tmp_path, [])
+        assert rc == 0
+        assert dl.call_count == 2
+        names = sorted(p.name for p in (tmp_path / "out").iterdir())
+        assert names == ["2025-01-16_Older.jpg", "2025-01-17_Newest.jpg"]
+
+    def test_skip_mode_does_not_redownload_existing(self, monkeypatch, tmp_path):
+        out = tmp_path / "out"
+        out.mkdir()
+        (out / "2025-01-17_Newest.jpg").write_bytes(b"old")
+        rc, dl, _ = self._run(monkeypatch, tmp_path, ["--mode", "skip"])
+        assert rc == 0
+        assert dl.call_count == 1  # only the missing one
+        assert (out / "2025-01-17_Newest.jpg").read_bytes() == b"old"
+
+    def test_set_latest_uses_newest_image(self, monkeypatch, tmp_path):
+        rc, _, set_wp = self._run(monkeypatch, tmp_path, ["--set-latest"])
+        assert rc == 0
+        set_wp.assert_called_once()
+        assert set_wp.call_args[0][0].name == "2025-01-17_Newest.jpg"
+
+    def test_failed_image_keeps_bing_index_for_date(self, monkeypatch, tmp_path):
+        calls = {"n": 0}
+
+        def flaky(urls):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("boom")
+            return b"x" * 20000, "image/jpeg"
+
+        rc, _, set_wp = self._run(monkeypatch, tmp_path, ["--set-latest"], download=flaky)
+        assert rc == 0
+        assert [p.name for p in (tmp_path / "out").iterdir()] == ["2025-01-16_Older.jpg"]
+        assert set_wp.call_args[0][0].name == "2025-01-16_Older.jpg"
+
+    def test_no_leftover_temp_files(self, monkeypatch, tmp_path):
+        self._run(monkeypatch, tmp_path, [])
+        assert not any(p.name.startswith(".tmp_") for p in (tmp_path / "out").iterdir())
+
+
+class TestInstallerDefaults:
+    def test_new_config_uses_installer_defaults(self, monkeypatch, tmp_path):
+        import bing_wallpaper
+        app_dir = tmp_path / "app"
+        app_dir.mkdir()
+        (app_dir / "default_config.json").write_text(
+            json.dumps({"market": "fr-FR", "download_folder": "", "autostart": True}), encoding="utf-8")
+        cfg = tmp_path / "user" / "config.json"
+        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(bing_wallpaper, "_app_dirs", lambda: [app_dir])
+        config = load_config()
+        assert config["market"] == "fr-FR"
+        assert config["file_mode"] == "skip"  # built-in default
+        assert json.loads(cfg.read_text(encoding="utf-8"))["market"] == "fr-FR"
+
+    def test_existing_config_not_touched(self, monkeypatch, tmp_path):
+        import bing_wallpaper
+        app_dir = tmp_path / "app"
+        app_dir.mkdir()
+        (app_dir / "default_config.json").write_text(json.dumps({"market": "fr-FR"}), encoding="utf-8")
+        cfg = tmp_path / "config.json"
+        cfg.write_text(json.dumps({"market": "en-GB"}), encoding="utf-8")
+        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(bing_wallpaper, "_app_dirs", lambda: [app_dir])
+        assert load_config() == {"market": "en-GB"}
+
+    def test_resolve_download_folder(self, monkeypatch):
+        from bing_wallpaper import resolve_download_folder, get_pictures_folder
+        assert resolve_download_folder("") == get_pictures_folder() / "BingWallpapers"
+        assert resolve_download_folder(None) == get_pictures_folder() / "BingWallpapers"
+        monkeypatch.setenv("BWTEST", r"D:\Shared")
+        assert resolve_download_folder(r"%BWTEST%\Bing") == Path(r"D:\Shared\Bing")
+
+    def test_pictures_folder_is_real_folder(self):
+        from bing_wallpaper import get_pictures_folder
+        assert get_pictures_folder().is_dir()
 
 
 class TestIntegration:

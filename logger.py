@@ -2,6 +2,7 @@
 Shared logging configuration for Bing Wallpaper Downloader
 """
 import logging
+import os
 import sys
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -20,7 +21,9 @@ def setup_logger(name: str, log_dir: Path = None, max_age_days: int = 7) -> logg
     """
     # Determine log directory
     if log_dir is None:
-        appdata = Path.home() / "AppData" / "Roaming" / "BingWallpaperDownloader"
+        # Same base directory as the config file (%APPDATA%)
+        appdata_root = os.getenv('APPDATA') or str(Path.home() / "AppData" / "Roaming")
+        appdata = Path(appdata_root) / "BingWallpaperDownloader"
         log_dir = appdata / "logs"
     
     # Create log directory if it doesn't exist
@@ -42,9 +45,12 @@ def setup_logger(name: str, log_dir: Path = None, max_age_days: int = 7) -> logg
     file_handler = logging.FileHandler(log_file, encoding='utf-8')
     file_handler.setLevel(logging.INFO)
     
-    # Console handler (only if console is available)
-    console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(logging.WARNING)
+    # Console handler (only if console is available - in the windowed
+    # Nuitka builds sys.stdout is None)
+    console_handler = None
+    if sys.stdout is not None:
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(logging.WARNING)
     
     # Formatter
     formatter = logging.Formatter(
@@ -52,11 +58,10 @@ def setup_logger(name: str, log_dir: Path = None, max_age_days: int = 7) -> logg
         datefmt='%Y-%m-%d %H:%M:%S'
     )
     file_handler.setFormatter(formatter)
-    console_handler.setFormatter(formatter)
-    
-    # Add handlers
     logger.addHandler(file_handler)
-    logger.addHandler(console_handler)
+    if console_handler is not None:
+        console_handler.setFormatter(formatter)
+        logger.addHandler(console_handler)
     
     return logger
 

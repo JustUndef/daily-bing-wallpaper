@@ -23,7 +23,10 @@ Automatically downloads daily Bing wallpapers and sets them as your Windows desk
 
 1. Download `BingWallpaperDownloader_Setup.exe` from the releases
 2. Double-click the installer
-3. Follow the setup wizard:
+3. Choose the install mode:
+   - **Install for me only** (recommended): no administrator rights needed, installs to `%LOCALAPPDATA%\Programs`
+   - **Install for all users**: requires administrator rights, installs to `Program Files`. Every user gets their own settings and scheduled task the first time they start the tray app.
+4. Follow the setup wizard:
    - **Choose Install Location**: Select where to install the program
    - **Download Folder**: Choose where wallpapers will be saved (default: Pictures\BingWallpapers)
    - **Market Selection**: Pick your region (affects available images)
@@ -37,17 +40,26 @@ Automatically downloads daily Bing wallpapers and sets them as your Windows desk
 
 ### What Gets Installed
 
-- The main executable in Program Files
-- Windows Task Scheduler entry (if autostart enabled)
-- Configuration stored in Windows Registry
+- The executables in `%LOCALAPPDATA%\Programs` (only for me) or `Program Files` (all users)
+- `default_config.json` next to the executables with the settings chosen in the installer (template for each user's config)
+- A per-user Windows Task Scheduler entry `BingWallpaperDownloader_<username>` (if autostart enabled; runs without admin rights)
+- Configuration stored in `%APPDATA%\BingWallpaperDownloader\config.json` (logs in the `logs` subfolder)
 - Download folder automatically created
+
+### Updating
+
+Running a newer installer updates the existing installation in place and keeps your settings and wallpapers. The installer reuses the install mode you chose before ("for me only" or "for all users") and does not ask again.
+
+**Switching the install mode** (e.g. from "for all users" to "for me only"): uninstall the existing version first, then run the new installer.
+
+**Upgrading from version 1.1.2 or older:** these versions always installed for all users (administrator rights). Updating works as described above. If you want to switch to "for me only", uninstall the old version first, and answer **No** to both questions (delete configuration / delete wallpapers) to keep your data. Note: in these old versions, answering "Yes" to the wallpaper question deletes the *entire* download folder, including any other files in it.
 
 ### Uninstalling
 
 1. Go to Windows Settings > Apps > Apps & features
 2. Find "Bing Wallpaper Downloader"
 3. Click Uninstall
-4. You'll be asked if you want to delete downloaded wallpapers
+4. You'll be asked whether to delete your configuration and the downloaded wallpapers (only files created by this app are deleted; the folder is removed only if it is empty afterwards)
 
 ## For Developers - Building from Source
 
