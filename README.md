@@ -4,18 +4,21 @@
 [![GitHub release](https://img.shields.io/github/v/release/JustUndef/daily-bing-wallpaper)](https://github.com/JustUndef/daily-bing-wallpaper/releases)
 [![GitHub stars](https://img.shields.io/github/stars/JustUndef/daily-bing-wallpaper)](https://github.com/JustUndef/daily-bing-wallpaper/stargazers)
 
-Automatically downloads daily Bing wallpapers and sets them as your Windows desktop background.
+A lightweight **open-source alternative to the Microsoft Bing Wallpaper app** for Windows 10 and 11. It downloads the daily Bing image of the day in up to 4K and sets it as your desktop background — no ads, no browser extension, no changes to your search settings, and no administrator rights required.
 
 **[📥 Download Latest Release](https://github.com/JustUndef/daily-bing-wallpaper/releases/latest)**
 
 ## Features
 
-- Downloads high-resolution Bing wallpapers (up to 4K UHD)
+- Downloads high-resolution Bing wallpapers (up to 4K UHD / 3840x2160)
 - Automatically sets the latest wallpaper as desktop background
+- System tray app to browse previous wallpapers (previous / next / jump to latest)
+- Keeps a local archive of all wallpapers in a folder of your choice
 - Supports multiple markets (regions) with fallback options
 - Can download multiple days of wallpapers (up to 8 days back)
 - Smart file management with skip/unique/overwrite modes
-- Optional autostart on Windows boot or user login
+- Runs daily and at login via Windows Task Scheduler (per user, no admin rights)
+- Install for the current user only or for all users
 
 ## For End Users - Using the Installer
 
