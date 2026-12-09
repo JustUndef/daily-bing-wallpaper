@@ -18,9 +18,11 @@ scheduler thread that:
 
 1. checks shortly after start (about 30 s, to let the network come up),
 2. then checks every 30 minutes,
-3. runs a download when `last_success_date` (see 0013) is not today, or when
-   the previous attempt failed and its retry backoff (15 min, 30 min, 1 h, then
-   hourly) has passed,
+3. runs a download when the next Bing image is due, or when the previous
+   attempt failed and its retry backoff (15 min, 30 min, 1 h, then hourly) has
+   passed. "Due" is `fullstartdate` of the newest image seen (UTC,
+   `YYYYMMDDHHMM`, stored in `state.json`, see 0013) plus 24 hours. Without a
+   stored value (first run, v1 state) a download is due immediately,
 4. notices sleep/resume implicitly: a check that is overdue after wake-up runs
    immediately (compare wall-clock time to the planned time instead of relying
    on the sleep duration).
@@ -37,13 +39,18 @@ the scheduler on or off. No scheduled task is created anymore.
 - Deletes task XML generation, `schtasks` querying/parsing, the legacy task
   fallback and the localized-output workarounds.
 - Downloads only happen while the tray app runs. Users who don't want a tray
-  icon can still schedule `BingWallpaper.exe --download` themselves (ADR 0011);
+  icon can still schedule `DailyBingWallpaper.exe --download` themselves (ADR 0011);
   the app no longer manages that.
-- "Today" is the local date. Bing's image changes at different times per market;
-  the 30-minute check plus "nothing new" being cheap (skip mode, ADR 0006)
-  makes the exact change time irrelevant. If the API still returns yesterday's
-  image, the run counts as success only when today's `startdate` was seen;
-  otherwise it retries on the backoff schedule.
+- Bing's image changes at a different time per market, and `startdate` is a
+  UTC date: for `de-DE` the image of 9 December starts at 23:00 UTC on
+  8 December and has `startdate` 20261208 (checked 2026-12-09). Comparing
+  `startdate` with the local date would therefore retry all day for European
+  markets. `fullstartdate` + 24 h gives the exact change time instead. If the
+  API returns no newer image at that time, the run counts as a failure and
+  retries on the backoff schedule.
+- The file name keeps using `startdate` (ADR 0006), so for some markets the
+  date in the name is the UTC day before. That is v1 behaviour and stays, to
+  keep sorting and dedupe of existing archives intact.
 - v2 must delete the v1 scheduled task on first run (migration, see plan).
 
 ## Alternatives considered

@@ -11,14 +11,17 @@ The tray finds the downloader by path and runs it as a subprocess.
 
 ## Decision
 
-Ship one executable, `BingWallpaper.exe`, built from a Python package
-`bingwallpaper/`:
+Ship one executable, `DailyBingWallpaper.exe`, built from a Python package
+`bingwallpaper/`. The product's display name (Start menu, Apps & features,
+tray tooltip) becomes "Daily Bing Wallpaper", matching the repository name.
+The `%APPDATA%\BingWallpaperDownloader` folder and the installer `AppId` do
+not change, so existing data and upgrades keep working.
 
 | Invocation | Behaviour |
 |------------|-----------|
-| `BingWallpaper.exe` | Start the tray app (single instance). If already running, open its settings dialog instead of showing "already running". |
-| `BingWallpaper.exe --settings` | Settings dialog only (used by the tray, see 0012). |
-| `BingWallpaper.exe --download [options]` | One-shot download, same options as the v1 downloader CLI. No window. Exit code 0/1. |
+| `DailyBingWallpaper.exe` | Start the tray app (single instance). If already running, open its settings dialog instead of showing "already running". |
+| `DailyBingWallpaper.exe --settings` | Settings dialog only (used by the tray, see 0012). |
+| `DailyBingWallpaper.exe --download [options]` | One-shot download, same options as the v1 downloader CLI. No window. Exit code 0/1. |
 
 Options of `--download` keep the v1 names (`--mkt`, `--count`, `--out`, `--res`,
 `--mode`, `--name-mode`, `--set-latest`) so existing scripts only need the exe
@@ -39,3 +42,8 @@ name changed.
 - Keep the name `BingWallpaperDownloader.exe` for the single exe: v1 users'
   custom tasks would then start the tray app instead of downloading, which is
   worse than failing visibly.
+- `BingWallpaper.exe`: too close to Microsoft's own "Bing Wallpaper" app; could
+  suggest an affiliation.
+- A generic name such as `Wallpaper.exe`: unrecognisable in Task Manager and
+  the startup list, likely to clash with other tools, and the app only uses
+  Bing as a source anyway.

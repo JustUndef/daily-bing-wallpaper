@@ -12,7 +12,7 @@ is not thread-safe. Mixing both in one process is a known source of hangs.
 ## Decision
 
 - Build the dialog with tkinter/ttk (stdlib, no new dependency).
-- The tray app opens it by starting `BingWallpaper.exe --settings` as a child
+- The tray app opens it by starting `DailyBingWallpaper.exe --settings` as a child
   process; at most one dialog at a time (named mutex, like the tray's
   single-instance check).
 - The dialog writes `config.json` atomically and manages the Run value
