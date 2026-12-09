@@ -48,7 +48,7 @@ jobs:
         lto: yes
         windows-icon-from-ico: app_icon.ico
         output-dir: dist
-        include-module: logger
+        include-package: bingwallpaper
         output-file: BingWallpaperDownloader.exe
         assume-yes-for-downloads: true
     
@@ -63,7 +63,7 @@ jobs:
         lto: yes
         windows-icon-from-ico: app_icon.ico
         output-dir: dist
-        include-module: logger
+        include-package: bingwallpaper
         include-data-files: |
           tray_icon.png=tray_icon.png
           app_icon.ico=app_icon.ico

@@ -1,5 +1,5 @@
 param(
-  # Pfade
+  # Paths
   [string]$ProjectDir = (Resolve-Path ".").Path,
   [string]$EntryPy = "bing_wallpaper.py",
   [string]$TrayPy = "bing_wallpaper_tray.py",
@@ -15,7 +15,7 @@ param(
   [switch]$LTO = $true,
   [switch]$OneFile = $true,
 
-  # Signieren
+  # Code signing
   [switch]$Sign = $false,
   [string]$SignToolPath = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe",
   [ValidateSet("store","pfx")]
@@ -24,7 +24,7 @@ param(
   [string]$PfxPassword = "",
   [string]$TimeStampUrl = "http://timestamp.digicert.com?alg=sha256",
 
-  # Python-Abhängigkeiten
+  # Python dependencies
   [string[]]$PipInstall = @("nuitka","requests","pystray","pillow"),
   [switch]$UpgradePip = $true,
 
@@ -39,7 +39,7 @@ function Info($m){Write-Host "[INFO ] $m" -ForegroundColor Cyan}
 function Warn($m){Write-Host "[WARN ] $m" -ForegroundColor Yellow}
 function Err ($m){Write-Host "[ERROR] $m" -ForegroundColor Red}
 
-# 1) Pfade
+# 1) Paths
 $ProjectDir = (Resolve-Path $ProjectDir).Path
 Push-Location $ProjectDir
 try {
@@ -54,7 +54,7 @@ try {
   # 2) venv
   $VenvDir = Join-Path $BuildDir ".venv"
   if (!(Test-Path $VenvDir)) {
-    Info "Erstelle venv: $VenvDir"
+    Info "Creating venv: $VenvDir"
     python -m venv $VenvDir
   }
   $Py  = Join-Path $VenvDir "Scripts\python.exe"
@@ -65,11 +65,11 @@ try {
     & $Py -m pip install --upgrade pip setuptools wheel | Out-Null
   }
   if ($PipInstall.Count -gt 0) {
-    Info "Installiere Dependencies: $($PipInstall -join ', ')"
+    Info "Installing dependencies: $($PipInstall -join ', ')"
     & $Py -m pip install $PipInstall
   }
 
-  # 3) Nuitka Build (richtige Argumentliste)
+  # 3) Nuitka build
   $nuitkaArgs = @()
   if ($OneFile) { $nuitkaArgs += "--onefile" }
   if ($Console) { $nuitkaArgs += "--windows-console-mode=force" } else { $nuitkaArgs += "--windows-console-mode=disable" }
@@ -81,21 +81,21 @@ try {
     "--remove-output",
     "--disable-ccache",
     "--nofollow-imports",
-    "--include-module=logger"
+    "--include-package=bingwallpaper"
   )
   $nuitkaArgs += "--output-filename=$ExeName"
 
-  Info "Baue EXE mit Nuitka..."
+  Info "Building downloader EXE with Nuitka..."
   & $Py -m nuitka @nuitkaArgs $EntryPath
 
   $ExePath = Join-Path $DistDir $ExeName
-  if (!(Test-Path $ExePath)) { throw "Build fehlgeschlagen: $ExePath nicht gefunden." }
-  Info "EXE erstellt: $ExePath"
+  if (!(Test-Path $ExePath)) { throw "Build failed: $ExePath not found." }
+  Info "EXE built: $ExePath"
 
   # 3b) Build Tray App if it exists
   $TrayPath = Join-Path $ProjectDir $TrayPy
   if (Test-Path $TrayPath) {
-    Info "Baue Tray-App mit Nuitka..."
+    Info "Building tray app with Nuitka..."
     $trayNuitkaArgs = @()
     if ($OneFile) { $trayNuitkaArgs += "--onefile" }
     # Disable console - debug output goes to log file
@@ -108,7 +108,7 @@ try {
       "--remove-output",
       "--disable-ccache",
       "--nofollow-imports",
-      "--include-module=logger",
+      "--include-package=bingwallpaper",
       "--include-data-files=tray_icon.png=tray_icon.png",
       "--include-data-files=app_icon.ico=app_icon.ico"
     )
@@ -118,10 +118,10 @@ try {
     
     $TrayExePath = Join-Path $DistDir $TrayExeName
     if (Test-Path $TrayExePath) {
-      Info "Tray-App erstellt: $TrayExePath"
+      Info "Tray app built: $TrayExePath"
       
       if ($Sign -and (Test-Path $SignToolPath)) {
-        Info "Signiere Tray-App..."
+        Info "Signing tray app..."
         $signArgs = @("sign","/fd","SHA256")
         switch ($CertSource) {
           "store" { $signArgs += "/a" }
@@ -134,22 +134,22 @@ try {
         & $SignToolPath $signArgs
       }
     } else {
-      Warn "Tray-App Build fehlgeschlagen"
+      Warn "Tray app build failed"
     }
   } else {
-    Warn "Tray-App Script nicht gefunden: $TrayPath"
+    Warn "Tray app script not found: $TrayPath"
   }
 
   if ($Sign) {
     if (!(Test-Path $SignToolPath)) { 
-      Warn "signtool nicht gefunden: $SignToolPath - Signieren wird übersprungen"
+      Warn "signtool not found: $SignToolPath - skipping signing"
     } else {
-      Info "Signiere EXE..."
+      Info "Signing EXE..."
       $signArgs = @("sign","/fd","SHA256")
       switch ($CertSource) {
         "store" { $signArgs += "/a" }
         "pfx" {
-          if (-not $PfxPath) { throw "PFX-Pfad nicht gesetzt." }
+          if (-not $PfxPath) { throw "PFX path not set." }
           $signArgs += @("/f",$PfxPath)
           if ($PfxPassword) { $signArgs += @("/p",$PfxPassword) }
         }
@@ -157,19 +157,19 @@ try {
       $signArgs += @("/td","SHA256","/tr",$TimeStampUrl,$ExePath)
       & $SignToolPath $signArgs
 
-      Info "Verifiziere Signatur..."
+      Info "Verifying signature..."
       & $SignToolPath verify /pa /v $ExePath
-      Info "Signatur OK."
+      Info "Signature OK."
     }
   } else {
-    Warn "Signieren übersprungen (--Sign:false)."
+    Warn "Signing skipped (-Sign:$false)."
   }
 
   # 4) Build Installer with Inno Setup
   if ($BuildInstaller) {
     $InnoScriptPath = Join-Path $ProjectDir $InnoScript
     if (!(Test-Path $InnoScriptPath)) {
-      Warn "Inno Setup Script nicht gefunden: $InnoScriptPath - Installer-Build übersprungen"
+      Warn "Inno Setup script not found: $InnoScriptPath - skipping installer build"
     } else {
       # Auto-detect Inno Setup location if not specified
       if ([string]::IsNullOrEmpty($InnoSetupPath)) {
@@ -181,17 +181,17 @@ try {
         foreach ($path in $possiblePaths) {
           if (Test-Path $path) {
             $InnoSetupPath = $path
-            Info "Inno Setup gefunden: $InnoSetupPath"
+            Info "Inno Setup found: $InnoSetupPath"
             break
           }
         }
       }
       
       if (!(Test-Path $InnoSetupPath)) {
-        Warn "Inno Setup nicht gefunden - Installer-Build übersprungen"
-        Info "Installiere mit: choco install innosetup -y"
+        Warn "Inno Setup not found - skipping installer build"
+        Info "Install it with: choco install innosetup -y"
       } else {
-        Info "Baue Installer mit Inno Setup..."
+        Info "Building installer with Inno Setup..."
         
         # Create installer_output directory
         $InstallerOutputDir = Join-Path $ProjectDir "installer_output"
@@ -200,7 +200,7 @@ try {
         # Create dummy LICENSE.txt if it doesn't exist
         $LicensePath = Join-Path $ProjectDir "LICENSE.txt"
         if (!(Test-Path $LicensePath)) {
-          Warn "LICENSE.txt nicht gefunden - erstelle Platzhalter"
+          Warn "LICENSE.txt not found - creating placeholder"
           Set-Content -Path $LicensePath -Value "MIT License - Please add your license text here"
         }
         
@@ -209,11 +209,11 @@ try {
         
         $InstallerPath = Join-Path $InstallerOutputDir "BingWallpaperDownloader_Setup.exe"
         if (Test-Path $InstallerPath) {
-          Info "Installer erstellt: $InstallerPath"
+          Info "Installer built: $InstallerPath"
           
           # Sign installer if signing is enabled
           if ($Sign -and (Test-Path $SignToolPath)) {
-            Info "Signiere Installer..."
+            Info "Signing installer..."
             $signArgs = @("sign","/fd","SHA256")
             switch ($CertSource) {
               "store" { $signArgs += "/a" }
@@ -224,10 +224,10 @@ try {
             }
             $signArgs += @("/td","SHA256","/tr",$TimeStampUrl,$InstallerPath)
             & $SignToolPath $signArgs
-            Info "Installer signiert."
+            Info "Installer signed."
           }
         } else {
-          Warn "Installer wurde nicht erstellt."
+          Warn "Installer was not built."
         }
       }
     }
@@ -235,16 +235,16 @@ try {
 
   Write-Host ""
   Write-Host "=====================================" -ForegroundColor Green
-  Write-Host "BUILD ERFOLGREICH ABGESCHLOSSEN" -ForegroundColor Green
+  Write-Host "BUILD COMPLETED SUCCESSFULLY" -ForegroundColor Green
   Write-Host "=====================================" -ForegroundColor Green
   Write-Host "EXE:       $ExePath" -ForegroundColor Cyan
   if (Test-Path (Join-Path $DistDir $TrayExeName)) {
-    Write-Host "Tray-App:  $(Join-Path $DistDir $TrayExeName)" -ForegroundColor Cyan
+    Write-Host "Tray app:  $(Join-Path $DistDir $TrayExeName)" -ForegroundColor Cyan
   }
   if ($BuildInstaller -and (Test-Path (Join-Path $ProjectDir "installer_output\BingWallpaperDownloader_Setup.exe"))) {
     Write-Host "Installer: $(Join-Path $ProjectDir 'installer_output\BingWallpaperDownloader_Setup.exe')" -ForegroundColor Cyan
   }
-  if ($Sign) { Write-Host "Status:    Signiert und verifiziert" -ForegroundColor Green }
+  if ($Sign) { Write-Host "Status:    signed and verified" -ForegroundColor Green }
 
 } catch {
   Err $_.Exception.Message

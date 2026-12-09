@@ -159,7 +159,7 @@ pytest
 pytest -v
 
 # Run specific test file
-pytest test_bing_wallpaper.py -v
+pytest tests/test_bing.py -v
 ```
 
 **Test Coverage:**
@@ -172,7 +172,7 @@ pytest test_bing_wallpaper.py -v
 - Wallpaper list scanning
 - Task scheduler integration
 
-**37 tests** covering core functionality and edge cases.
+Tests live in `tests/` and cover core functionality and edge cases.
 
 ### Manual Usage (Without Installer)
 
@@ -220,12 +220,16 @@ Run the standalone EXE with command-line arguments:
 
 ```
 daily-bing-wallpaper/
-├── bing_wallpaper.py           # Main Python script
-├── bing_wallpaper.build.ps1    # Build script (creates EXE and installer)
-├── installer.iss                # Inno Setup script (GUI installer)
-├── dist/                        # Compiled EXE output
-├── installer_output/            # Installer output
-└── build/                       # Build artifacts and venv
+├── bingwallpaper/              # Application code (download core, config, tray app, CLI)
+├── bing_wallpaper.py           # Entry script of the downloader EXE
+├── bing_wallpaper_tray.py      # Entry script of the tray EXE
+├── tests/                      # pytest suites
+├── bing_wallpaper.build.ps1    # Build script (creates EXEs and installer)
+├── installer.iss               # Inno Setup script (GUI installer)
+├── docs/                       # Decision records, plans, screenshots
+├── dist/                       # Compiled EXE output
+├── installer_output/           # Installer output
+└── build/                      # Build artifacts and venv
 ```
 
 ## How It Works

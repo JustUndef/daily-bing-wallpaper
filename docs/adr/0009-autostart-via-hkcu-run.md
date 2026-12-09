@@ -14,7 +14,7 @@ shortcut cannot be removed by a normal user.
 ## Decision
 
 "Start with Windows" is a per-user setting in the app. Enabling it writes the
-value `BingWallpaper` = `"<install dir>\BingWallpaper.exe"` to
+value `DailyBingWallpaper` = `"<install dir>\DailyBingWallpaper.exe"` to
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; disabling deletes it. The
 registry is the source of truth: the settings dialog reads the value instead of
 a copy in `config.json`. If the value exists but points to another path (app

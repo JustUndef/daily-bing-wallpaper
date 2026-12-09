@@ -18,5 +18,6 @@ template: [0000](0000-template.md).
 | [0011](0011-single-executable.md) | One executable with command-line modes | Proposed |
 | [0012](0012-settings-dialog-tkinter-subprocess.md) | Settings dialog in tkinter, run as a separate process | Proposed |
 | [0013](0013-separate-settings-and-state.md) | Separate settings from runtime state | Proposed |
+| [0014](0014-default-market-from-windows-locale.md) | Default market from the Windows locale | Proposed |
 
-When v2 ships: set 0008-0013 to *Accepted* and 0005 to *Superseded*.
+When v2 ships: set 0008-0014 to *Accepted* and 0005 to *Superseded*.
