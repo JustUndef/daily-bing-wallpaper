@@ -27,8 +27,7 @@ jobs:
     
     - name: Run tests
       run: |
-        pytest test_bing_wallpaper.py -v
-        pytest test_bing_wallpaper_tray.py -v
+        pytest
     
     - name: Test summary
       if: always()

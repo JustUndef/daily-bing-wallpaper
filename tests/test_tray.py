@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Unit tests for Bing Wallpaper Tray Manager
+Unit tests for the tray app (bingwallpaper.tray)
 """
 import json
 import sys
@@ -10,7 +10,7 @@ from unittest import mock
 
 import pytest
 
-# Mock pystray and PIL before importing bing_wallpaper_tray
+# Mock pystray and PIL before importing bingwallpaper.tray
 sys.modules['pystray'] = mock.MagicMock()
 sys.modules['PIL'] = mock.MagicMock()
 sys.modules['PIL.Image'] = mock.MagicMock()
@@ -26,12 +26,12 @@ class TestWallpaperManagerConfig:
             fake_config = Path(tmpdir) / "nonexistent" / "config.json"
             
             # Mock the CONFIG_FILE
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', fake_config):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', fake_config):
+                from bingwallpaper.tray import WallpaperManager
                 
                 # Mock other dependencies
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         # Should return default config with all required fields
                         assert "download_folder" in manager.config
@@ -60,11 +60,11 @@ class TestWallpaperManagerConfig:
             }
             config_file.write_text(json.dumps(test_config), encoding='utf-8')
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', config_file):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', config_file):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         assert manager.config["download_folder"] == "C:\\Test\\Wallpapers"
                         assert manager.config["market"] == "en-US"
@@ -84,11 +84,11 @@ class TestWallpaperManagerConfig:
             }
             config_file.write_text(json.dumps(initial_config), encoding='utf-8')
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', config_file):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', config_file):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         manager.user_paused = True
                         manager.save_config()
@@ -108,10 +108,10 @@ class TestWallpaperManagerWallpaperList:
         with tempfile.TemporaryDirectory() as tmpdir:
             nonexistent_dir = Path(tmpdir) / "nonexistent"
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path(tmpdir) / "config.json"):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path(tmpdir) / "config.json"):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
                     manager = WallpaperManager()
                     manager.wallpaper_dir = nonexistent_dir
                     manager.refresh_wallpaper_list()
@@ -130,11 +130,11 @@ class TestWallpaperManagerWallpaperList:
             (wallpaper_dir / "test3.webp").touch()
             (wallpaper_dir / "not_image.txt").touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path(tmpdir) / "config.json"):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path(tmpdir) / "config.json"):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.get_current_wallpaper', return_value=None):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.get_current_wallpaper', return_value=None):
                         manager = WallpaperManager()
                         manager.wallpaper_dir = wallpaper_dir
                         manager.refresh_wallpaper_list()
@@ -149,10 +149,10 @@ class TestTaskManagement:
     
     def test_is_task_enabled_task_not_found(self):
         """Test checking task status when task doesn't exist"""
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-            from bing_wallpaper_tray import WallpaperManager
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+            from bingwallpaper.tray import WallpaperManager
             
-            with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+            with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                 with mock.patch('subprocess.run') as mock_run:
                     # Simulate task not found
                     mock_run.return_value.returncode = 1
@@ -165,10 +165,10 @@ class TestTaskManagement:
     
     def test_is_task_enabled_task_ready(self):
         """Test checking task status when task is ready"""
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-            from bing_wallpaper_tray import WallpaperManager
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+            from bingwallpaper.tray import WallpaperManager
             
-            with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+            with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                 with mock.patch('subprocess.run') as mock_run:
                     # Simulate task is ready
                     mock_run.return_value.returncode = 0
@@ -185,11 +185,11 @@ class TestWallpaperInfo:
     
     def test_get_current_wallpaper_info_no_wallpapers(self):
         """Test info display when no wallpapers exist"""
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-            from bing_wallpaper_tray import WallpaperManager
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+            from bingwallpaper.tray import WallpaperManager
             
-            with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+            with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                     manager = WallpaperManager()
                     manager.wallpapers = []
                     
@@ -202,11 +202,11 @@ class TestWallpaperInfo:
             test_file = Path(tmpdir) / "test_wallpaper.jpg"
             test_file.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         manager.wallpapers = [test_file]
                         manager.current_wallpaper_index = 0
@@ -226,11 +226,11 @@ class TestWallpaperNavigation:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         manager.wallpapers = test_files
                         manager.current_wallpaper_index = 0
@@ -247,11 +247,11 @@ class TestWallpaperNavigation:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         manager.wallpapers = test_files
                         manager.current_wallpaper_index = 2  # Last index
@@ -268,12 +268,12 @@ class TestWallpaperNavigation:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
-                        with mock.patch('bing_wallpaper_tray.WallpaperManager.set_wallpaper', return_value=True):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
+                        with mock.patch('bingwallpaper.tray.WallpaperManager.set_wallpaper', return_value=True):
                             manager = WallpaperManager()
                             manager.wallpapers = test_files
                             manager.current_wallpaper_index = 1  # Middle
@@ -290,12 +290,12 @@ class TestWallpaperNavigation:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
-                        with mock.patch('bing_wallpaper_tray.WallpaperManager.set_wallpaper', return_value=True):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
+                        with mock.patch('bingwallpaper.tray.WallpaperManager.set_wallpaper', return_value=True):
                             manager = WallpaperManager()
                             manager.wallpapers = test_files
                             manager.current_wallpaper_index = 1  # Middle
@@ -316,12 +316,12 @@ class TestJumpToLatest:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
-                        with mock.patch('bing_wallpaper_tray.WallpaperManager.set_wallpaper', return_value=True):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
+                        with mock.patch('bingwallpaper.tray.WallpaperManager.set_wallpaper', return_value=True):
                             manager = WallpaperManager()
                             manager.wallpapers = test_files
                             manager.current_wallpaper_index = 3  # Not at latest
@@ -338,11 +338,11 @@ class TestJumpToLatest:
             for f in test_files:
                 f.touch()
             
-            with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-                from bing_wallpaper_tray import WallpaperManager
+            with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+                from bingwallpaper.tray import WallpaperManager
                 
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                    with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                    with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                         manager = WallpaperManager()
                         manager.wallpapers = test_files
                         manager.current_wallpaper_index = 0  # Already at latest
@@ -354,11 +354,11 @@ class TestJumpToLatest:
     
     def test_jump_to_latest_no_wallpapers(self):
         """Test that jump_to_latest handles no wallpapers"""
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', Path("test_config.json")):
-            from bing_wallpaper_tray import WallpaperManager
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', Path("test_config.json")):
+            from bingwallpaper.tray import WallpaperManager
             
-            with mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False):
-                with mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+            with mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False):
+                with mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
                     manager = WallpaperManager()
                     manager.wallpapers = []
                     
@@ -368,10 +368,10 @@ class TestJumpToLatest:
 
 
 def _make_manager(tmp_path):
-    from bing_wallpaper_tray import WallpaperManager
-    with mock.patch('bing_wallpaper_tray.CONFIG_FILE', tmp_path / "config.json"), \
-         mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False), \
-         mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+    from bingwallpaper.tray import WallpaperManager
+    with mock.patch('bingwallpaper.config.CONFIG_FILE', tmp_path / "config.json"), \
+         mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False), \
+         mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
         (tmp_path / "config.json").write_text("{}", encoding="utf-8")
         return WallpaperManager()
 
@@ -389,7 +389,7 @@ class TestWallpaperSorting:
             os.utime(f, (1000 + i, 1000 + i))  # oldest image -> latest mtime
         manager = _make_manager(tmp_path)
         manager.wallpaper_dir = wp
-        with mock.patch('bing_wallpaper_tray.WallpaperManager.get_current_wallpaper', return_value=None):
+        with mock.patch('bingwallpaper.tray.WallpaperManager.get_current_wallpaper', return_value=None):
             manager.refresh_wallpaper_list()
         assert [p.name for p in manager.wallpapers] == names
 
@@ -401,7 +401,7 @@ class TestWallpaperSorting:
         manager = _make_manager(tmp_path)
         manager.wallpaper_dir = wp
         current = Path(str(wp / "2025-01-16_B.jpg").upper())
-        with mock.patch('bing_wallpaper_tray.WallpaperManager.get_current_wallpaper', return_value=current):
+        with mock.patch('bingwallpaper.tray.WallpaperManager.get_current_wallpaper', return_value=current):
             manager.refresh_wallpaper_list()
         assert manager.current_wallpaper_index == 1
 
@@ -412,7 +412,7 @@ class TestWallpaperSorting:
         manager = _make_manager(tmp_path)
         manager.wallpaper_dir = wp
         manager.current_wallpaper_index = 5
-        with mock.patch('bing_wallpaper_tray.WallpaperManager.get_current_wallpaper', return_value=None):
+        with mock.patch('bingwallpaper.tray.WallpaperManager.get_current_wallpaper', return_value=None):
             manager.refresh_wallpaper_list()
         assert manager.current_wallpaper_index == 0
 
@@ -446,7 +446,7 @@ class TestTaskStateXml:
 class TestTaskCreation:
     def test_task_xml_is_valid_and_escaped(self):
         import xml.etree.ElementTree as ET
-        from bing_wallpaper_tray import WallpaperManager
+        from bingwallpaper.tray import WallpaperManager
         cmd = [r"C:\Program Files\A & B\BingWallpaperDownloader.exe"]
         xml = WallpaperManager.build_task_xml(cmd, "PC\\user")
         root = ET.fromstring(xml.split("\n", 1)[1])  # skip declaration
@@ -458,7 +458,7 @@ class TestTaskCreation:
 
     def test_task_xml_dev_mode_has_arguments(self):
         import xml.etree.ElementTree as ET
-        from bing_wallpaper_tray import WallpaperManager
+        from bingwallpaper.tray import WallpaperManager
         xml = WallpaperManager.build_task_xml([r"C:\py\python.exe", r"D:\my repo\bing_wallpaper.py"], "u")
         root = ET.fromstring(xml.split("\n", 1)[1])
         ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
@@ -466,7 +466,7 @@ class TestTaskCreation:
 
     def test_enable_creates_missing_task(self, tmp_path):
         manager = _make_manager(tmp_path)
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', tmp_path / "config.json"), \
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', tmp_path / "config.json"), \
              mock.patch.object(manager, 'task_exists', return_value=False), \
              mock.patch.object(manager, 'create_task', return_value=True) as create, \
              mock.patch('subprocess.run') as run:
@@ -477,7 +477,7 @@ class TestTaskCreation:
 
     def test_enable_existing_task_uses_change(self, tmp_path):
         manager = _make_manager(tmp_path)
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', tmp_path / "config.json"), \
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', tmp_path / "config.json"), \
              mock.patch.object(manager, 'task_exists', return_value=True), \
              mock.patch.object(manager, 'create_task') as create, \
              mock.patch('subprocess.run') as run:
@@ -496,12 +496,12 @@ class TestTaskCreation:
 
 class TestPerUserSetup:
     def test_user_task_name(self, monkeypatch):
-        from bing_wallpaper_tray import user_task_name
+        from bingwallpaper.tray import user_task_name
         monkeypatch.setenv("USERNAME", "Jürgen")
         assert user_task_name() == "BingWallpaperDownloader_Jürgen"
 
     def test_resolve_prefers_own_task_over_legacy(self, tmp_path, monkeypatch):
-        import bing_wallpaper_tray as t
+        import bingwallpaper.tray as t
         monkeypatch.setenv("USERNAME", "anna")
         manager = _make_manager(tmp_path)
         with mock.patch.object(manager, 'task_exists', side_effect=lambda n: True):
@@ -513,17 +513,17 @@ class TestPerUserSetup:
             assert manager.resolve_task_name() == "BingWallpaperDownloader_anna"
 
     def test_first_run_creates_config_from_installer_defaults(self, tmp_path, monkeypatch):
-        import bing_wallpaper_tray as t
+        import bingwallpaper.tray as t
         app_dir = tmp_path / "app"
         app_dir.mkdir()
         (app_dir / "default_config.json").write_text(
             json.dumps({"market": "it-IT", "autostart": True}), encoding="utf-8")
         cfg = tmp_path / "user" / "config.json"
-        monkeypatch.setattr(t, "_app_dirs", lambda: [app_dir])
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', cfg), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.task_exists', return_value=False), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'):
+        monkeypatch.setattr(t.paths, "app_dirs", lambda: [app_dir])
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', cfg), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.task_exists', return_value=False), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'):
             manager = t.WallpaperManager()
         assert manager.first_run is True
         assert manager.config["market"] == "it-IT"
@@ -531,19 +531,19 @@ class TestPerUserSetup:
         assert cfg.exists()
 
     def _run_setup(self, tmp_path, monkeypatch, defaults, existing):
-        import bing_wallpaper_tray as t
+        import bingwallpaper.tray as t
         app_dir = tmp_path / "app"
         app_dir.mkdir()
         (app_dir / "default_config.json").write_text(json.dumps(defaults), encoding="utf-8")
         cfg = tmp_path / "config.json"
         cfg.write_text(json.dumps(existing), encoding="utf-8")
-        monkeypatch.setattr(t, "_app_dirs", lambda: [app_dir])
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', cfg), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.is_task_enabled', return_value=False), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.task_exists', return_value=False), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.refresh_wallpaper_list'), \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.enable_auto_download', return_value=True) as enable, \
-             mock.patch('bing_wallpaper_tray.WallpaperManager.delete_task', return_value=True) as delete:
+        monkeypatch.setattr(t.paths, "app_dirs", lambda: [app_dir])
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', cfg), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.is_task_enabled', return_value=False), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.task_exists', return_value=False), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.refresh_wallpaper_list'), \
+             mock.patch('bingwallpaper.tray.WallpaperManager.enable_auto_download', return_value=True) as enable, \
+             mock.patch('bingwallpaper.tray.WallpaperManager.delete_task', return_value=True) as delete:
             rc = t.setup_user()
         return rc, json.loads(cfg.read_text(encoding="utf-8")), enable, delete
 
@@ -574,7 +574,7 @@ class TestSaveConfigRobust:
         cfg.write_text("{broken", encoding="utf-8")
         manager.config = {"download_folder": "C:\\X"}
         manager.user_paused = True
-        with mock.patch('bing_wallpaper_tray.CONFIG_FILE', cfg):
+        with mock.patch('bingwallpaper.config.CONFIG_FILE', cfg):
             assert manager.save_config() is True
         saved = json.loads(cfg.read_text(encoding="utf-8"))
         assert saved["download_folder"] == "C:\\X"

@@ -1,30 +1,36 @@
 """
-Shared logging configuration for Bing Wallpaper Downloader
+Logging setup for the executables.
+
+Modules log via logging.getLogger(__name__); all of them are children of the
+"bingwallpaper" package logger, which setup_logger() connects to a daily log
+file per process ("downloader", "tray").
 """
 import logging
-import os
 import sys
 from pathlib import Path
 from datetime import datetime, timedelta
+
+from . import paths
+
+PACKAGE_LOGGER = "bingwallpaper"
+
 
 def setup_logger(name: str, log_dir: Path = None, max_age_days: int = 7) -> logging.Logger:
     """
     Set up a logger with file and console handlers
     
     Args:
-        name: Logger name (e.g., 'downloader', 'tray')
+        name: Log file prefix (e.g., 'downloader', 'tray')
         log_dir: Directory for log files (default: %APPDATA%/BingWallpaperDownloader/logs)
         max_age_days: Delete logs older than this many days
     
     Returns:
-        Configured logger instance
+        The configured package logger
     """
     # Determine log directory
     if log_dir is None:
         # Same base directory as the config file (%APPDATA%)
-        appdata_root = os.getenv('APPDATA') or str(Path.home() / "AppData" / "Roaming")
-        appdata = Path(appdata_root) / "BingWallpaperDownloader"
-        log_dir = appdata / "logs"
+        log_dir = paths.app_data_dir() / "logs"
     
     # Create log directory if it doesn't exist
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -33,7 +39,7 @@ def setup_logger(name: str, log_dir: Path = None, max_age_days: int = 7) -> logg
     cleanup_old_logs(log_dir, max_age_days)
     
     # Create logger
-    logger = logging.getLogger(name)
+    logger = logging.getLogger(PACKAGE_LOGGER)
     logger.setLevel(logging.INFO)
     
     # Prevent duplicate handlers if logger already exists

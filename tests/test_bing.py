@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Unit tests for Bing Wallpaper Downloader
+Unit tests for the download core (bingwallpaper.bing), the config loading
+(bingwallpaper.config) and the download CLI (bingwallpaper.cli)
 """
 import json
-import os
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -11,8 +11,8 @@ from unittest import mock
 import pytest
 
 # Import functions to test
-from bing_wallpaper import (
-    load_config,
+from bingwallpaper.config import load_config
+from bingwallpaper.bing import (
     sanitize,
     extract_slug,
     date_from_img,
@@ -29,7 +29,7 @@ class TestConfigLoading:
         """Test loading config when file doesn't exist - should create default config"""
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_config = Path(tmpdir) / "nonexistent" / "config.json"
-            monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", fake_config)
+            monkeypatch.setattr("bingwallpaper.config.CONFIG_FILE", fake_config)
             
             config = load_config()
             # Should return default config with all required fields
@@ -58,7 +58,7 @@ class TestConfigLoading:
             }
             config_file.write_text(json.dumps(test_config), encoding='utf-8')
             
-            monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+            monkeypatch.setattr("bingwallpaper.config.CONFIG_FILE", config_file)
             
             config = load_config()
             assert config == test_config
@@ -74,7 +74,7 @@ class TestConfigLoading:
             
             config_file.write_text("invalid json {{{", encoding='utf-8')
             
-            monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+            monkeypatch.setattr("bingwallpaper.config.CONFIG_FILE", config_file)
             
             config = load_config()
             assert config == {}
@@ -334,13 +334,13 @@ class TestConfigBom:
     def test_load_config_with_utf8_bom(self, monkeypatch, tmp_path):
         config_file = tmp_path / "config.json"
         config_file.write_bytes(b"\xef\xbb\xbf" + json.dumps({"download_folder": "C:\\J\u00fcrgen"}).encode("utf-8"))
-        monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+        monkeypatch.setattr("bingwallpaper.config.CONFIG_FILE", config_file)
         assert load_config() == {"download_folder": "C:\\J\u00fcrgen"}
 
     def test_load_config_non_object(self, monkeypatch, tmp_path):
         config_file = tmp_path / "config.json"
         config_file.write_text("[1, 2]", encoding="utf-8")
-        monkeypatch.setattr("bing_wallpaper.CONFIG_FILE", config_file)
+        monkeypatch.setattr("bingwallpaper.config.CONFIG_FILE", config_file)
         assert load_config() == {}
 
 
@@ -353,16 +353,16 @@ class TestMainDownloadFlow:
     ]
 
     def _run(self, monkeypatch, tmp_path, argv, download=None):
-        import bing_wallpaper
+        from bingwallpaper import bing, cli, config, desktop
         config_file = tmp_path / "config.json"
         config_file.write_text(json.dumps({"set_latest": False}), encoding="utf-8")
-        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", config_file)
-        monkeypatch.setattr(bing_wallpaper, "fetch_images_json", lambda mkt, idx, n: list(self.IMGS))
+        monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+        monkeypatch.setattr(bing, "fetch_images_json", lambda mkt, idx, n: list(self.IMGS))
         dl = mock.Mock(side_effect=download or (lambda urls: (b"x" * 20000, "image/jpeg")))
-        monkeypatch.setattr(bing_wallpaper, "download_first", dl)
+        monkeypatch.setattr(bing, "download_first", dl)
         set_wp = mock.Mock()
-        monkeypatch.setattr(bing_wallpaper, "set_wallpaper", set_wp)
-        rc = bing_wallpaper.main(["--out", str(tmp_path / "out")] + argv)
+        monkeypatch.setattr(desktop, "set_wallpaper", set_wp)
+        rc = cli.main(["--out", str(tmp_path / "out")] + argv)
         return rc, dl, set_wp
 
     def test_downloads_and_names_files(self, monkeypatch, tmp_path):
@@ -408,55 +408,79 @@ class TestMainDownloadFlow:
 
 class TestInstallerDefaults:
     def test_new_config_uses_installer_defaults(self, monkeypatch, tmp_path):
-        import bing_wallpaper
+        from bingwallpaper import config, paths
         app_dir = tmp_path / "app"
         app_dir.mkdir()
         (app_dir / "default_config.json").write_text(
             json.dumps({"market": "fr-FR", "download_folder": "", "autostart": True}), encoding="utf-8")
         cfg = tmp_path / "user" / "config.json"
-        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", cfg)
-        monkeypatch.setattr(bing_wallpaper, "_app_dirs", lambda: [app_dir])
-        config = load_config()
-        assert config["market"] == "fr-FR"
-        assert config["file_mode"] == "skip"  # built-in default
+        monkeypatch.setattr(config, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(paths, "app_dirs", lambda: [app_dir])
+        loaded = load_config()
+        assert loaded["market"] == "fr-FR"
+        assert loaded["file_mode"] == "skip"  # built-in default
         assert json.loads(cfg.read_text(encoding="utf-8"))["market"] == "fr-FR"
 
     def test_existing_config_not_touched(self, monkeypatch, tmp_path):
-        import bing_wallpaper
+        from bingwallpaper import config, paths
         app_dir = tmp_path / "app"
         app_dir.mkdir()
         (app_dir / "default_config.json").write_text(json.dumps({"market": "fr-FR"}), encoding="utf-8")
         cfg = tmp_path / "config.json"
         cfg.write_text(json.dumps({"market": "en-GB"}), encoding="utf-8")
-        monkeypatch.setattr(bing_wallpaper, "CONFIG_FILE", cfg)
-        monkeypatch.setattr(bing_wallpaper, "_app_dirs", lambda: [app_dir])
+        monkeypatch.setattr(config, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(paths, "app_dirs", lambda: [app_dir])
         assert load_config() == {"market": "en-GB"}
 
     def test_resolve_download_folder(self, monkeypatch):
-        from bing_wallpaper import resolve_download_folder, get_pictures_folder
+        from bingwallpaper.paths import resolve_download_folder, get_pictures_folder
         assert resolve_download_folder("") == get_pictures_folder() / "BingWallpapers"
         assert resolve_download_folder(None) == get_pictures_folder() / "BingWallpapers"
         monkeypatch.setenv("BWTEST", r"D:\Shared")
         assert resolve_download_folder(r"%BWTEST%\Bing") == Path(r"D:\Shared\Bing")
 
     def test_pictures_folder_is_real_folder(self):
-        from bing_wallpaper import get_pictures_folder
+        from bingwallpaper.paths import get_pictures_folder
         assert get_pictures_folder().is_dir()
+
+
+class TestConfigCreation:
+    def test_first_run_writes_config_atomically(self, monkeypatch, tmp_path):
+        from bingwallpaper import config, paths
+        cfg = tmp_path / "user" / "config.json"
+        monkeypatch.setattr(config, "CONFIG_FILE", cfg)
+        monkeypatch.setattr(paths, "app_dirs", lambda: [])
+        loaded, created = config.load_or_create()
+        assert created is True
+        assert loaded == config.DEFAULTS
+        assert json.loads(cfg.read_text(encoding="utf-8")) == config.DEFAULTS
+        assert [p.name for p in cfg.parent.iterdir()] == ["config.json"]  # no .tmp left
+
+    def test_unreadable_config_is_not_overwritten(self, monkeypatch, tmp_path):
+        from bingwallpaper import config
+        cfg = tmp_path / "config.json"
+        cfg.write_text("{broken", encoding="utf-8")
+        monkeypatch.setattr(config, "CONFIG_FILE", cfg)
+        assert config.load_or_create() == ({}, False)
+        assert cfg.read_text(encoding="utf-8") == "{broken"
 
 
 class TestIntegration:
     """Integration tests for main workflow"""
     
-    @mock.patch.dict(os.environ, {"APPDATA": str(Path.cwd() / "test_appdata")})
-    def test_config_file_location(self):
+    def test_config_file_location(self, monkeypatch, tmp_path):
         """Test that config file path is constructed correctly"""
-        # Import after patching environment
         import importlib
-        import bing_wallpaper
-        importlib.reload(bing_wallpaper)
-        
-        expected_path = Path.cwd() / "test_appdata" / "BingWallpaperDownloader" / "config.json"
-        assert str(bing_wallpaper.CONFIG_FILE) == str(expected_path)
+        from bingwallpaper import config
+        monkeypatch.setenv("APPDATA", str(tmp_path / "test_appdata"))
+        try:
+            # Re-import after patching the environment
+            importlib.reload(config)
+            expected_path = tmp_path / "test_appdata" / "BingWallpaperDownloader" / "config.json"
+            assert str(config.CONFIG_FILE) == str(expected_path)
+        finally:
+            monkeypatch.undo()
+            importlib.reload(config)
 
 
 # Run tests if executed directly
