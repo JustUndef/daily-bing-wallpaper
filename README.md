@@ -68,6 +68,8 @@ Running a newer installer updates the existing installation in place and keeps y
 
 ## For Developers - Building from Source
 
+Design docs: [VISION.md](VISION.md), [AGENTS.md](AGENTS.md) (also for AI coding agents), [decision records](docs/adr/README.md), [v2 plan](docs/plans/v2.md).
+
 ### Prerequisites
 
 1. **Python 3.10+** - [Download](https://www.python.org/downloads/)
